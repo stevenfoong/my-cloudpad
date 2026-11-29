@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>CloudPad</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="side-head">
+        <span class="brand">CloudPad</span>
+        <button id="newBtn" title="New note">+ New</button>
+      </div>
+      <input id="filter" type="search" placeholder="Filter notes…" autocomplete="off">
+      <ul id="list"></ul>
+    </aside>
+    <div id="scrim"></div>
+
+    <main id="main">
+      <header id="toolbar">
+        <button id="menuBtn" class="icon" title="Show/hide notes">☰</button>
+        <input id="title" placeholder="Untitled" maxlength="200" spellcheck="false" autocomplete="off">
+        <span id="status" class="status"></span>
+        <div class="tools">
+          <button id="copyBtn" title="Copy whole note">Copy</button>
+          <button id="wrapBtn" title="Toggle word wrap">Wrap</button>
+          <select id="tabSel" title="Tab key inserts">
+            <option value="2">Tab: 2</option>
+            <option value="4">Tab: 4</option>
+            <option value="tab">Tab: ⇥</option>
+          </select>
+          <button id="fontDown" title="Smaller text">A−</button>
+          <button id="fontUp" title="Larger text">A+</button>
+          <button id="delBtn" class="danger" title="Delete note">Delete</button>
+        </div>
+      </header>
+
+      <div id="banner" hidden></div>
+
+      <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off"
+                autocorrect="off" wrap="off" placeholder="Start typing…"></textarea>
+
+      <footer id="footer">
+        <span id="pos">Ln 1, Col 1</span>
+        <span id="size"></span>
+      </footer>
+    </main>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

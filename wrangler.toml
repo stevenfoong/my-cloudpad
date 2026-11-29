@@ -1,0 +1,14 @@
+name = "cloudpad"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cloudpad"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"   # from: npx wrangler d1 create cloudpad
+
+[vars]
+# Zero Trust team domain, e.g. "yourteam.cloudflareaccess.com"
+TEAM_DOMAIN = "REPLACE_ME.cloudflareaccess.com"
+# Access application "Application Audience (AUD) Tag"
+POLICY_AUD = "REPLACE_WITH_AUD_TAG"
