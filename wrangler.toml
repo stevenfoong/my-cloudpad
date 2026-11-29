@@ -16,3 +16,7 @@ database_id = "e7772c2f-a00d-434e-a585-c04307d607ed"
 # [vars]
 # TEAM_DOMAIN = "yourteam.cloudflareaccess.com"
 # POLICY_AUD = "<Access application AUD tag>"
+
+# Lets the Worker report when the running version was deployed (shown in the page footer).
+[version_metadata]
+binding = "CF_VERSION_METADATA"

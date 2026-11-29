@@ -7,6 +7,8 @@
 //  * Every keystroke is also cached in localStorage, so closing the tab, losing Wi-Fi or an
 //    expired login never loses text. Unsynced notes are pushed on the next open.
 
+import { APP_VERSION } from '/version.js';
+
 const API = '/api/notes';
 const SAVE_DELAY = 1500;       // ms after you stop typing
 const LOCAL_DELAY = 300;       // ms, local cache write
@@ -33,6 +35,7 @@ const docs = new Map();
 let notes = [];      // sidebar entries: {id,title,version,updated_at}
 let cur = null;      // the open doc
 let authLost = false;
+let authDetail = '';
 let prefs = { wrap: false, font: 14, tab: '4', sideHidden: false };
 
 // ---------- storage ----------
@@ -64,7 +67,9 @@ function loadLocalDoc(id) {
 function saveList() { lsSet(K.list, notes); }
 
 // ---------- API ----------
-class AuthError extends Error {}
+class AuthError extends Error {
+  constructor(message, detail) { super(message); this.detail = detail || ''; }
+}
 class NetError extends Error {}
 
 async function api(path, opts = {}) {
@@ -84,10 +89,15 @@ async function api(path, opts = {}) {
   } finally {
     clearTimeout(timer);
   }
-  if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) throw new AuthError('signed out');
+  if (res.type === 'opaqueredirect') throw new AuthError('signed out', 'redirected to the Access login page');
+  if (res.status === 401 || res.status === 403) {
+    let detail = '';
+    try { const b = await res.json(); detail = [b.error, b.detail].filter(Boolean).join(': '); } catch { /* ignore */ }
+    throw new AuthError('signed out', detail || 'HTTP ' + res.status);
+  }
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
-    if (res.ok) throw new AuthError('unexpected response'); // e.g. Access login page
+    if (res.ok) throw new AuthError('unexpected response', 'got a non-JSON page (Access login?)');
     throw new NetError('HTTP ' + res.status);
   }
   return { status: res.status, ok: res.ok, body: await res.json() };
@@ -128,7 +138,8 @@ function hideBanner() { bannerEl.hidden = true; bannerEl.replaceChildren(); }
 
 function renderBanner() {
   if (authLost) {
-    return showBanner('Your sign-in expired. Your edits are kept on this device and will sync after you sign in.',
+    const why = authDetail ? ` (server said: ${authDetail})` : '';
+    return showBanner(`The server didn't accept your sign-in${why}. Your edits are kept on this device and will sync once it does.`,
       [['Sign in again', signInAgain]]);
   }
   const d = cur;
@@ -194,7 +205,7 @@ async function saveDoc(doc) {
     }
     persistDoc(doc);
   } catch (e) {
-    if (e instanceof AuthError) { onAuthLost(); return; }
+    if (e instanceof AuthError) { onAuthLost(e.detail); return; }
     doc.offline = true;
     persistDoc(doc);
     scheduleSave(doc, RETRY_MS);
@@ -260,7 +271,7 @@ async function refreshDoc(doc) {
     }
     persistDoc(doc);
   } catch (e) {
-    if (e instanceof AuthError) { onAuthLost(); return; }
+    if (e instanceof AuthError) { onAuthLost(e.detail); return; }
     doc.offline = true;
   }
   if (doc === cur) { renderHeader(); renderBanner(); statusFor(doc); }
@@ -281,7 +292,7 @@ async function loadList() {
     saveList();
     renderList();
   } catch (e) {
-    if (e instanceof AuthError) onAuthLost();
+    if (e instanceof AuthError) onAuthLost(e.detail);
   }
 }
 
@@ -491,7 +502,7 @@ async function deleteCurrent() {
       const r = await api(`${API}/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
       if (!r.ok) throw new NetError('HTTP ' + r.status);
     } catch (e) {
-      if (e instanceof AuthError) { onAuthLost(); return; }
+      if (e instanceof AuthError) { onAuthLost(e.detail); return; }
       alert('Could not delete right now (offline?). Try again when connected.');
       return;
     }
@@ -547,9 +558,10 @@ function discardDeleted(d) {
   openFallback();
 }
 
-function onAuthLost() {
+function onAuthLost(detail) {
   if (authLost) return;
   authLost = true;
+  authDetail = detail || '';
   for (const d of docs.values()) persistDoc(d);
   if (cur) statusFor(cur);
   renderBanner();
@@ -631,8 +643,31 @@ setInterval(() => {
   renderList(); // refresh "x m ago"
 }, POLL_MS);
 
+// ---------- version ----------
+async function showVersion() {
+  const el = $('ver');
+  el.textContent = `v${APP_VERSION}`;
+  el.title = 'Page version';
+  try {
+    const res = await fetch('/api/version', { credentials: 'same-origin', redirect: 'manual', cache: 'no-store' });
+    if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return;
+    const v = await res.json();
+    const when = v.deployed_at ? new Date(v.deployed_at).toLocaleString() : 'unknown';
+    if (v.version !== APP_VERSION) {
+      el.textContent = `page v${APP_VERSION} ≠ server v${v.version} – reload`;
+      el.className = 'ver mismatch';
+    } else {
+      el.textContent = `v${APP_VERSION} · deployed ${when}`;
+      el.className = 'ver';
+    }
+    el.title = `Server version ${v.version}\nDeployed: ${when}\nVersion id: ${v.version_id || '-'}` +
+      `\nAccess email header: ${v.access?.email_header ? 'yes' : 'no'} · Access token: ${v.access?.token ? 'yes' : 'no'}`;
+  } catch { /* offline */ }
+}
+
 // ---------- start ----------
 async function init() {
+  showVersion();
   prefs = { ...prefs, ...(lsGet(K.prefs) || {}) };
   applyPrefs();
   notes = lsGet(K.list) || [];

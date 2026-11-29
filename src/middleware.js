@@ -3,6 +3,20 @@ import { json, getCookie } from '../lib/http.js';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+// Reads the email claim from the Access token without verifying it (Access already did,
+// at the edge). Fallback for when the email header isn't present.
+function emailFromToken(token) {
+  try {
+    const part = String(token || '').split('.')[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (part.length % 4)) % 4);
+    const payload = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
+    return typeof payload.email === 'string' ? payload.email : null;
+  } catch {
+    return null;
+  }
+}
+
 function strictMode(env) {
   const t = String(env.TEAM_DOMAIN || ''), a = String(env.POLICY_AUD || '');
   return Boolean(t && a && !t.includes('REPLACE') && !a.includes('REPLACE'));
@@ -36,8 +50,11 @@ export async function onRequest(context) {
     // Default: Cloudflare Access (Worker Access, all traffic) has already authenticated the
     // request at the edge and adds this header. Only safe while every hostname that routes
     // to this Worker is behind Access.
-    const email = request.headers.get('Cf-Access-Authenticated-User-Email');
-    if (!email) return json({ error: 'unauthenticated' }, 401);
+    const email = request.headers.get('Cf-Access-Authenticated-User-Email') ||
+      emailFromToken(request.headers.get('Cf-Access-Jwt-Assertion'));
+    if (!email) {
+      return json({ error: 'unauthenticated', detail: 'no Access identity on request (is Access in front of this hostname?)' }, 401);
+    }
     context.data.user = email.trim().toLowerCase();
   }
 

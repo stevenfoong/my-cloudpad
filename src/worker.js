@@ -4,6 +4,7 @@ import { onRequest as authMiddleware } from './middleware.js';
 import * as notesList from './routes/notes-list.js';
 import * as note from './routes/note.js';
 import { json } from '../lib/http.js';
+import { APP_VERSION } from '../public/version.js';
 
 const HANDLER = { GET: 'onRequestGet', PUT: 'onRequestPut', DELETE: 'onRequestDelete' };
 
@@ -24,6 +25,21 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+
+    // Public diagnostics (still behind Worker Access): which code is live, and whether
+    // Access is passing the user's identity through.
+    if (url.pathname === '/api/version') {
+      const meta = env.CF_VERSION_METADATA || {};
+      return json({
+        version: APP_VERSION,
+        deployed_at: meta.timestamp || null,
+        version_id: meta.id || null,
+        access: {
+          email_header: Boolean(request.headers.get('Cf-Access-Authenticated-User-Email')),
+          token: Boolean(request.headers.get('Cf-Access-Jwt-Assertion')),
+        },
+      });
+    }
 
     const context = { request, env, params: {}, data: {} };
     // Auth runs first for every /api/* path, so unauthenticated callers learn nothing about routes.
