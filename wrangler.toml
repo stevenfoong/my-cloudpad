@@ -5,10 +5,10 @@ compatibility_date = "2026-11-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "cloudpad"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"   # from: npx wrangler d1 create cloudpad
+database_id = "REPLACE_WITH_D1_DATABASE_IDe7772c2f-a00d-434e-a585-c04307d607ed"   # from: npx wrangler d1 create cloudpad
 
 [vars]
 # Zero Trust team domain, e.g. "yourteam.cloudflareaccess.com"
 TEAM_DOMAIN = "REPLACE_ME.cloudflareaccess.com"
 # Access application "Application Audience (AUD) Tag"
-POLICY_AUD = "REPLACE_WITH_AUD_TAG"
+POLICY_AUD = "2add0fb6bc024e699cb06991638b2079e1bb951d1ea4aa0ef1d4852ff1ed25ca"
