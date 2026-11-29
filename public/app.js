@@ -10,8 +10,8 @@
 import { APP_VERSION } from '/version.js';
 
 const API = '/api/notes';
-const SAVE_DELAY = 1500;       // ms after you stop typing
-const LOCAL_DELAY = 300;       // ms, local cache write
+const SAVE_DELAY = 30000;      // autosave at most every 30 s while there are unsaved changes
+const LOCAL_DELAY = 1000;      // ms, local cache write (done when the browser is idle)
 const POLL_MS = 30000;         // check for changes made on other devices
 const RETRY_MS = 10000;        // retry after a network failure
 const BEACON_LIMIT = 60000;    // keepalive fetch body limit (~64 KB)
@@ -56,7 +56,10 @@ function persistDoc(doc) {
 }
 function scheduleLocal(doc) {
   clearTimeout(doc.ltimer);
-  doc.ltimer = setTimeout(() => persistDoc(doc), LOCAL_DELAY);
+  doc.ltimer = setTimeout(() => {
+    if (window.requestIdleCallback) requestIdleCallback(() => persistDoc(doc), { timeout: 2000 });
+    else persistDoc(doc);
+  }, LOCAL_DELAY);
 }
 function loadLocalDoc(id) {
   const r = lsGet(K.note(id));
@@ -110,14 +113,24 @@ function setStatus(kind, text) {
 }
 function statusFor(doc) {
   if (doc !== cur) return;
+  renderSaveBtn();
   if (authLost) return setStatus('auth', 'Signed out – click to sign in');
   if (doc.conflict) return setStatus('conflict', 'Conflict');
   if (doc.saving) return setStatus('saving', 'Saving…');
   if (doc.offline) return setStatus('offline', doc.dirty ? 'Offline – kept on this device' : 'Offline');
-  if (doc.dirty) return setStatus('dirty', 'Editing…');
+  if (doc.dirty) return setStatus('dirty', 'Unsaved changes');
   if (doc.base_version === null) return setStatus('saving', 'Loading…');
   if (doc.base_version === 0) return setStatus('dirty', 'New note');
-  setStatus('saved', 'Saved');
+  setStatus('saved', doc.savedAt ? `Saved ${fmtTime(doc.savedAt)}` : 'Saved');
+}
+function fmtTime(ts) {
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+function renderSaveBtn() {
+  const b = $('saveBtn');
+  const unsaved = !!(cur && cur.dirty);
+  b.classList.toggle('unsaved', unsaved);
+  b.title = unsaved ? 'Unsaved changes – save now (Ctrl+S)' : 'Save now (Ctrl+S)';
 }
 
 function showBanner(message, buttons) {
@@ -161,11 +174,12 @@ function renderBanner() {
 // ---------- saving ----------
 function scheduleSave(doc, delay = SAVE_DELAY) {
   clearTimeout(doc.timer);
-  doc.timer = setTimeout(() => saveDoc(doc), delay);
+  doc.timer = setTimeout(() => { doc.timer = null; saveDoc(doc); }, delay);
 }
 
 async function saveDoc(doc) {
   clearTimeout(doc.timer);
+  doc.timer = null;
   if (!doc.dirty || doc.conflict || authLost || doc.base_version === null) return;
   if (doc.saving) { doc.pending = true; return; }
   doc.saving = true;
@@ -179,6 +193,7 @@ async function saveDoc(doc) {
     doc.offline = false;
     if (r.ok) {
       doc.base_version = r.body.version;
+      doc.savedAt = Date.now();
       if (doc.title === sent.title && doc.content === sent.content) doc.dirty = false;
       if (!docs.has(doc.id)) { // deleted locally while the save was in flight
         api(`${API}/${encodeURIComponent(doc.id)}`, { method: 'DELETE' }).catch(() => {});
@@ -212,6 +227,7 @@ async function saveDoc(doc) {
   } finally {
     doc.saving = false;
     if (doc.pending) { doc.pending = false; if (doc.dirty && !doc.conflict) scheduleSave(doc, 200); }
+    else if (doc.dirty && !doc.conflict && !doc.timer && !authLost) scheduleSave(doc); // typed during the save
     statusFor(doc);
     if (doc === cur) renderBanner();
     renderList();
@@ -394,20 +410,30 @@ function renderEditor(keepPosition = false) {
   updateFooter();
 }
 
+let footerQueued = false, lastLen = -1, lastLines = 0;
 function updateFooter() {
+  if (footerQueued) return;
+  footerQueued = true;
+  requestAnimationFrame(() => { footerQueued = false; drawFooter(); });
+}
+function drawFooter() {
   const v = editor.value, s = editor.selectionStart;
   let line = 1, last = -1;
   for (let i = v.indexOf('\n'); i !== -1 && i < s; i = v.indexOf('\n', i + 1)) { line++; last = i; }
   posEl.textContent = `Ln ${line}, Col ${s - last}`;
-  const lines = v ? v.split('\n').length : 0;
-  sizeEl.textContent = `${lines} lines · ${v.length.toLocaleString()} chars`;
+  if (v.length !== lastLen) {
+    let n = v ? 1 : 0;
+    for (let i = v.indexOf('\n'); i !== -1; i = v.indexOf('\n', i + 1)) n++;
+    lastLen = v.length; lastLines = n;
+    sizeEl.textContent = `${lastLines} lines · ${v.length.toLocaleString()} chars`;
+  }
 }
 
 function markDirty() {
   if (!cur) return;
   cur.dirty = true;
   scheduleLocal(cur);
-  if (!cur.conflict) scheduleSave(cur);
+  if (!cur.conflict && !cur.timer && !cur.saving) scheduleSave(cur);
   statusFor(cur);
 }
 
@@ -604,11 +630,12 @@ titleEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventD
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
-    if (cur) saveDoc(cur);
+    if (cur) { captureView(); persistDoc(cur); saveDoc(cur); }
   }
 });
 
 $('newBtn').onclick = () => { newNote(); app.classList.remove('side-open'); };
+$('saveBtn').onclick = () => { if (cur) { captureView(); persistDoc(cur); saveDoc(cur); editor.focus(); } };
 $('delBtn').onclick = deleteCurrent;
 $('copyBtn').onclick = async () => {
   try {

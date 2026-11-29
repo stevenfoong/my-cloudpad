@@ -2,7 +2,7 @@
 
 A notepad in the browser that keeps your drafts in Cloudflare. Start a script on one device and carry on with it on another.
 
-- **Autosave**: saves to D1 1.5 s after you stop typing. Ctrl+S saves straight away.
+- **Autosave**: saves to D1 at most every 30 s while there are unsaved changes, and whenever you switch away from or close the tab. The **Save** button (or Ctrl+S) saves straight away; it turns blue while there are unsaved changes.
 - **Nothing lost**: every keystroke is also kept on the device. Closing the tab, losing Wi-Fi or an expired login doesn't lose text. Unsynced edits are pushed the next time you open the page.
 - **Safe across devices**: each save carries a version number. If another device changed the note in the meantime, you get a choice instead of a silent overwrite: load the other device's version, keep yours as a copy, or overwrite.
 - **Script-friendly**: monospace text. Tab inserts 2 spaces, 4 spaces or a tab character (you choose). Shift+Tab outdents. Enter keeps the current indent. There's a word-wrap toggle, Copy-all, a line/column readout, several notes, and it works on phones.

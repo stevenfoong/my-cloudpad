@@ -38,6 +38,7 @@ button, select {
 button:hover, select:hover { border-color: var(--accent); }
 button.danger:hover { border-color: var(--bad); color: var(--bad); }
 button.on { background: var(--sel); border-color: var(--accent); }
+#saveBtn.unsaved { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 #app { display: flex; height: 100vh; height: 100dvh; }
 
