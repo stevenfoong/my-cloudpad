@@ -5,6 +5,7 @@ A notepad in the browser that keeps your drafts in Cloudflare. Start a script on
 - **Autosave**: saves to D1 at most every 30 s while there are unsaved changes, and whenever you switch away from or close the tab. The **Save** button (or Ctrl+S) saves straight away; it turns blue while there are unsaved changes.
 - **Nothing lost**: every keystroke is also kept on the device. Closing the tab, losing Wi-Fi or an expired login doesn't lose text. Unsynced edits are pushed the next time you open the page.
 - **Safe across devices**: each save carries a version number. If another device changed the note in the meantime, you get a choice instead of a silent overwrite: load the other device's version, keep yours as a copy, or overwrite.
+- **Status** per note: Draft (yellow), Ready (green), Done (blue), set from the dropdown next to the title and shown on the title in the sidebar. Status is saved instantly and separately from the text, so changing it never causes an edit conflict.
 - **Script-friendly**: monospace text. Tab inserts 2 spaces, 4 spaces or a tab character (you choose). Shift+Tab outdents. Enter keeps the current indent. There's a word-wrap toggle, Copy-all, a line/column readout, several notes, and it works on phones.
 - **Login** is handled by Cloudflare Access (Worker Access on all traffic). There is no login code in the app. Optional strict mode also verifies the Access token in the Worker.
 
@@ -12,7 +13,7 @@ Runs on the Cloudflare free tier: a Worker with static assets, D1 (100k writes/d
 
 ## Deploy from the dashboard (Workers Builds)
 
-1. **D1**: go to Storage & Databases → D1 → Create and name it `cloudpad`. Run `schema.sql` in its Console. Put the Database ID in `wrangler.toml` → `database_id`.
+1. **D1**: go to Storage & Databases → D1 → Create and name it `cloudpad`. Run `schema.sql` in its Console. Later schema changes, such as the `status` column, are added by the Worker itself on first run. Put the Database ID in `wrangler.toml` → `database_id`.
 2. **Worker**: go to Workers & Pages → Create → Import a repository and pick this repo. The project name must match `name =` in `wrangler.toml` (`my-cloudpad`). Leave the build and deploy commands at their defaults (`npx wrangler deploy`).
 3. **Access**: on the Worker, go to Settings → Domains & Routes and turn on **Worker Access** for all traffic (production and previews). Add a policy that allows your email (email OTP or Google login both work). The Worker reads your email from the `Cf-Access-Authenticated-User-Email` header that Access adds.
 

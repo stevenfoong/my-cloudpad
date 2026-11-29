@@ -5,19 +5,24 @@ import * as notesList from './routes/notes-list.js';
 import * as note from './routes/note.js';
 import { json } from '../lib/http.js';
 import { APP_VERSION } from '../public/version.js';
+import { ensureSchema } from '../lib/schema.js';
 
 const HANDLER = { GET: 'onRequestGet', PUT: 'onRequestPut', DELETE: 'onRequestDelete' };
 
+function decodeId(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return ''; // handler rejects as bad_id
+  }
+}
+
 function match(pathname) {
   if (pathname === '/api/notes' || pathname === '/api/notes/') return { mod: notesList, params: {} };
+  const st = pathname.match(/^\/api\/notes\/([^/]+)\/status$/);
+  if (st) return { mod: { onRequestPut: note.onStatusPut }, params: { id: decodeId(st[1]) } };
   const m = pathname.match(/^\/api\/notes\/([^/]+)$/);
-  if (m) {
-    try {
-      return { mod: note, params: { id: decodeURIComponent(m[1]) } };
-    } catch {
-      return { mod: note, params: { id: '' } }; // handler rejects as bad_id
-    }
-  }
+  if (m) return { mod: note, params: { id: decodeId(m[1]) } };
   return null;
 }
 
@@ -49,6 +54,7 @@ export default {
       const fn = route.mod[HANDLER[request.method]];
       if (!fn) return json({ error: 'method_not_allowed' }, 405);
       context.params = route.params;
+      await ensureSchema(env);
       return fn(context);
     };
     return authMiddleware(context);

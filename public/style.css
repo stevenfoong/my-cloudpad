@@ -1,4 +1,7 @@
 :root {
+  --st-draft-bg: #fdf0b8; --st-draft-fg: #7a4a00;
+  --st-ready-bg: #d3f5dd; --st-ready-fg: #14532d;
+  --st-done-bg:  #d6e6fd; --st-done-fg:  #1e3a8a;
   --bg: #ffffff;
   --panel: #f4f5f7;
   --border: #d9dce1;
@@ -24,6 +27,9 @@
     --ok: #4ade80;
     --warn: #fbbf24;
     --bad: #f87171;
+    --st-draft-bg: rgba(250, 204, 21, .22); --st-draft-fg: #fde68a;
+    --st-ready-bg: rgba(74, 222, 128, .20); --st-ready-fg: #bbf7d0;
+    --st-done-bg:  rgba(96, 165, 250, .24); --st-done-fg:  #cfe0fe;
   }
 }
 
@@ -60,9 +66,21 @@ button.on { background: var(--sel); border-color: var(--accent); }
   flex-direction: column; gap: 1px;
 }
 #list li:hover { background: var(--bg); }
-#list li.active { background: var(--sel); }
-#list .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#list .t.untitled { color: var(--muted); font-style: italic; }
+#list li.active { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+#list .t {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  align-self: flex-start; max-width: 100%; padding: 1px 7px; border-radius: 5px;
+}
+.st-draft { background: var(--st-draft-bg); color: var(--st-draft-fg); }
+.st-ready { background: var(--st-ready-bg); color: var(--st-ready-fg); }
+.st-done  { background: var(--st-done-bg);  color: var(--st-done-fg); }
+#list .t.untitled { opacity: .85; }
+#noteStatus { font-weight: 600; }
+#noteStatus.st-draft { border-color: var(--st-draft-fg); }
+#noteStatus.st-ready { border-color: var(--st-ready-fg); }
+#noteStatus.st-done  { border-color: var(--st-done-fg); }
+#noteStatus option { background: var(--bg); color: var(--text); }
+#list .t.untitled { font-style: italic; }
 #list .m { font-size: 11.5px; color: var(--muted); }
 #list .m .dot { color: var(--warn); }
 #list .m .bang { color: var(--bad); font-weight: 600; }

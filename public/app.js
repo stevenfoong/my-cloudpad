@@ -14,6 +14,7 @@ const SAVE_DELAY = 30000;      // autosave at most every 30 s while there are un
 const LOCAL_DELAY = 1000;      // ms, local cache write (done when the browser is idle)
 const POLL_MS = 30000;         // check for changes made on other devices
 const RETRY_MS = 10000;        // retry after a network failure
+const STATUSES = ['draft', 'ready', 'done'];
 const BEACON_LIMIT = 60000;    // keepalive fetch body limit (~64 KB)
 const FETCH_TIMEOUT = 15000;
 
@@ -28,7 +29,7 @@ const K = {
 const $ = (id) => document.getElementById(id);
 const app = $('app'), listEl = $('list'), filterEl = $('filter'), titleEl = $('title'),
   editor = $('editor'), statusEl = $('status'), bannerEl = $('banner'), posEl = $('pos'),
-  sizeEl = $('size'), tabSel = $('tabSel'), wrapBtn = $('wrapBtn');
+  sizeEl = $('size'), tabSel = $('tabSel'), wrapBtn = $('wrapBtn'), noteStatusEl = $('noteStatus');
 
 /** @type {Map<string, any>} id -> doc {id,title,content,base_version,dirty,conflict,saving,...} */
 const docs = new Map();
@@ -49,6 +50,7 @@ function persistDoc(doc) {
     id: doc.id, title: doc.title, content: doc.content,
     base_version: doc.base_version, dirty: doc.dirty, t: Date.now(),
     sel: doc.sel, scroll: doc.scroll,
+    status: doc.status, statusPending: doc.statusPending,
   };
   if (!lsSet(K.note(doc.id), rec) && doc === cur && doc.dirty) {
     setStatus('warn', 'Device storage full');
@@ -65,7 +67,8 @@ function loadLocalDoc(id) {
   const r = lsGet(K.note(id));
   if (!r) return null;
   return { id, title: r.title || '', content: r.content || '', base_version: r.base_version ?? null,
-    dirty: !!r.dirty, conflict: null, sel: r.sel, scroll: r.scroll };
+    dirty: !!r.dirty, conflict: null, sel: r.sel, scroll: r.scroll,
+    status: STATUSES.includes(r.status) ? r.status : null, statusPending: !!r.statusPending };
 }
 function saveList() { lsSet(K.list, notes); }
 
@@ -184,22 +187,24 @@ async function saveDoc(doc) {
   if (doc.saving) { doc.pending = true; return; }
   doc.saving = true;
   statusFor(doc);
-  const sent = { title: doc.title, content: doc.content, base: doc.base_version };
+  const sent = { title: doc.title, content: doc.content, base: doc.base_version, status: doc.status || 'draft' };
   try {
     const r = await api(`${API}/${encodeURIComponent(doc.id)}`, {
       method: 'PUT',
-      body: JSON.stringify({ title: sent.title, content: sent.content, base_version: sent.base }),
+      body: JSON.stringify({ title: sent.title, content: sent.content, base_version: sent.base, status: sent.status }),
     });
     doc.offline = false;
     if (r.ok) {
       doc.base_version = r.body.version;
       doc.savedAt = Date.now();
+      if (sent.base === 0 && doc.status === sent.status) doc.statusPending = false; // sent with the create
+      else if (doc.statusPending) pushStatus(doc);
       if (doc.title === sent.title && doc.content === sent.content) doc.dirty = false;
       if (!docs.has(doc.id)) { // deleted locally while the save was in flight
         api(`${API}/${encodeURIComponent(doc.id)}`, { method: 'DELETE' }).catch(() => {});
         return;
       }
-      upsertEntry({ id: doc.id, title: doc.title, version: doc.base_version, updated_at: r.body.updated_at });
+      upsertEntry({ id: doc.id, title: doc.title, status: doc.status || 'draft', version: doc.base_version, updated_at: r.body.updated_at });
     } else if (r.status === 409) {
       const s = r.body.note;
       if (s && s.content === sent.content && s.title === sent.title) {
@@ -272,6 +277,8 @@ async function refreshDoc(doc) {
       }
     } else if (r.ok) {
       const s = r.body.note;
+      if (doc.statusPending) pushStatus(doc);
+      else doc.status = STATUSES.includes(s.status) ? s.status : 'draft';
       if (!doc.dirty) {
         const changed = s.content !== doc.content || s.title !== doc.title;
         doc.title = s.title; doc.content = s.content; doc.base_version = s.version;
@@ -283,7 +290,7 @@ async function refreshDoc(doc) {
       } else {
         doc.conflict = s;
       }
-      upsertEntry({ id: s.id, title: doc.title, version: s.version, updated_at: s.updated_at });
+      upsertEntry({ id: s.id, title: doc.title, status: doc.status, version: s.version, updated_at: s.updated_at });
     }
     persistDoc(doc);
   } catch (e) {
@@ -300,6 +307,12 @@ async function loadList() {
     if (!r.ok) return;
     const server = r.body.notes;
     const ids = new Set(server.map((n) => n.id));
+    for (const n of server) {
+      const d = docs.get(n.id);
+      if (!d) continue;
+      if (d.statusPending) n.status = d.status;
+      else d.status = n.status;
+    }
     // keep local-only notes that still have unsynced text
     const localOnly = notes.filter((n) => !ids.has(n.id) &&
       ((cur && n.id === cur.id) || (docs.get(n.id) || loadLocalDoc(n.id) || {}).dirty));
@@ -320,12 +333,60 @@ function syncAllDirty() {
     let doc = docs.get(id);
     if (!doc) {
       const local = loadLocalDoc(id);
-      if (!local || !local.dirty) continue;
+      if (!local || (!local.dirty && !local.statusPending)) continue;
       doc = local; docs.set(id, doc);
       if (!notes.some((n) => n.id === id)) upsertEntry({ id, title: doc.title, version: doc.base_version || 0, updated_at: Date.now() });
     }
     if (doc.dirty && !doc.saving) refreshDoc(doc);
+    else if (doc.statusPending) pushStatus(doc);
   }
+}
+
+// ---------- status (draft / ready / done) ----------
+// Saved on its own endpoint, immediately, without a version bump.
+function statusOf(n) {
+  const d = docs.get(n.id);
+  const st = (d && d.status) || n.status;
+  return STATUSES.includes(st) ? st : 'draft';
+}
+
+async function pushStatus(doc) {
+  if (!doc.statusPending || authLost || !doc.base_version || doc.statusSaving) return;
+  doc.statusSaving = true;
+  const sent = doc.status;
+  try {
+    const r = await api(`${API}/${encodeURIComponent(doc.id)}/status`, {
+      method: 'PUT', body: JSON.stringify({ status: sent }),
+    });
+    if (r.ok || r.status === 404) { if (doc.status === sent) doc.statusPending = false; }
+    persistDoc(doc);
+  } catch (e) {
+    if (e instanceof AuthError) onAuthLost(e.detail);
+    // offline: stays pending, retried on reconnect / next open
+  } finally {
+    doc.statusSaving = false;
+    if (doc.statusPending && doc.status !== sent) pushStatus(doc); // changed again meanwhile
+  }
+}
+
+function setNoteStatus(value) {
+  if (!cur || !STATUSES.includes(value)) return;
+  cur.status = value;
+  cur.statusPending = true;
+  persistDoc(cur);
+  upsertStatusOnly(cur.id, value);
+  renderStatusSel();
+  renderList();
+  pushStatus(cur);
+}
+function upsertStatusOnly(id, status) {
+  const n = notes.find((x) => x.id === id);
+  if (n) { n.status = status; saveList(); }
+}
+function renderStatusSel() {
+  const st = (cur && cur.status) || 'draft';
+  if (noteStatusEl.value !== st) noteStatusEl.value = st;
+  noteStatusEl.className = 'st-' + st;
 }
 
 // ---------- notes list ----------
@@ -366,7 +427,9 @@ function renderList() {
     const li = document.createElement('li');
     if (cur && cur.id === n.id) li.className = 'active';
     const t = document.createElement('span');
-    t.className = 't' + (title ? '' : ' untitled');
+    const st = statusOf(n);
+    t.className = 't st-' + st + (title ? '' : ' untitled');
+    t.title = st.charAt(0).toUpperCase() + st.slice(1);
     t.textContent = title || 'Untitled';
     const m = document.createElement('span');
     m.className = 'm';
@@ -392,6 +455,7 @@ function captureView() {
 function renderHeader() {
   if (!cur) return;
   if (titleEl.value !== cur.title) titleEl.value = cur.title;
+  renderStatusSel();
   document.title = (cur.title || 'Untitled') + ' – CloudPad';
 }
 
@@ -492,6 +556,7 @@ async function openNote(id) {
     doc = loadLocalDoc(id) || { id, title: '', content: '', base_version: null, dirty: false, conflict: null };
     const entry = notes.find((n) => n.id === id);
     if (!doc.title && entry) doc.title = entry.title || '';
+    if (!doc.status) doc.status = (entry && entry.status) || 'draft';
     docs.set(id, doc);
   }
   cur = doc;
@@ -506,9 +571,9 @@ async function openNote(id) {
 
 function newNote() {
   const id = crypto.randomUUID();
-  const doc = { id, title: '', content: '', base_version: 0, dirty: false, conflict: null };
+  const doc = { id, title: '', content: '', status: 'draft', base_version: 0, dirty: false, conflict: null };
   docs.set(id, doc);
-  upsertEntry({ id, title: '', version: 0, updated_at: Date.now() });
+  upsertEntry({ id, title: '', status: 'draft', version: 0, updated_at: Date.now() });
   openNote(id);
   editor.focus();
 }
@@ -558,7 +623,7 @@ function resolveOverwrite(d) {
 function resolveKeepCopy(d) {
   const id = crypto.randomUUID();
   const copy = { id, title: (d.title || 'Untitled') + ' (copy)', content: d.content,
-    base_version: 0, dirty: true, conflict: null };
+    status: d.status || 'draft', base_version: 0, dirty: true, conflict: null };
   docs.set(id, copy);
   persistDoc(copy);
   upsertEntry({ id, title: copy.title, version: 0, updated_at: Date.now() });
@@ -569,7 +634,8 @@ function resolveKeepCopy(d) {
 
 function restoreDeleted(d) {
   const id = crypto.randomUUID();
-  const copy = { id, title: d.title, content: d.content, base_version: 0, dirty: true, conflict: null };
+  const copy = { id, title: d.title, content: d.content, status: d.status || 'draft',
+    base_version: 0, dirty: true, conflict: null };
   docs.set(id, copy);
   persistDoc(copy);
   forgetDoc(d.id);
@@ -653,6 +719,7 @@ $('menuBtn').onclick = () => {
 };
 $('scrim').onclick = () => app.classList.remove('side-open');
 filterEl.addEventListener('input', renderList);
+noteStatusEl.addEventListener('change', () => setNoteStatus(noteStatusEl.value));
 statusEl.addEventListener('click', () => { if (authLost) signInAgain(); });
 
 document.addEventListener('visibilitychange', () => {
@@ -667,7 +734,7 @@ window.addEventListener('online', () => { if (!authLost) syncAllDirty(); });
 setInterval(() => {
   if (document.visibilityState !== 'visible' || authLost || !cur) return;
   if (!cur.dirty && !cur.saving) refreshDoc(cur);
-  renderList(); // refresh "x m ago"
+  loadList(); // picks up status / title changes from other devices, refreshes "x m ago"
 }, POLL_MS);
 
 // ---------- version ----------

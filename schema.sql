@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS notes (
   version    INTEGER NOT NULL DEFAULT 1, -- bumps on every save; used for conflict detection
   created_at INTEGER NOT NULL,          -- epoch ms
   updated_at INTEGER NOT NULL,          -- epoch ms
-  deleted_at INTEGER                    -- soft delete (NULL = live)
+  deleted_at INTEGER,                   -- soft delete (NULL = live)
+  status     TEXT NOT NULL DEFAULT 'draft' -- draft | ready | done (saved separately, no version bump)
 );
 
 CREATE INDEX IF NOT EXISTS idx_notes_owner ON notes(owner, deleted_at, updated_at DESC);
