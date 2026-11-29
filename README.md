@@ -65,6 +65,3 @@ lib/                 auth.js (JWT verify), http.js
 schema.sql           D1 table
 wrangler.toml        bindings + Access settings
 ```
-
-```
-```
