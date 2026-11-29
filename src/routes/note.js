@@ -1,4 +1,4 @@
-import { json } from '../../../lib/http.js';
+import { json } from '../../lib/http.js';
 
 const MAX_CONTENT_BYTES = 1_000_000; // D1 rows max out at ~2 MB; keep well under
 const MAX_TITLE = 200;

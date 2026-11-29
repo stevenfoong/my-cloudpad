@@ -1,11 +1,15 @@
-name = "my-cloudpad"
-pages_build_output_dir = "public"
+name = "my-cloudpad"            # must match the Worker name in the Cloudflare dashboard
+main = "src/worker.js"
 compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "cloudpad"
-database_id = "REPLACE_WITH_D1_DATABASE_IDe7772c2f-a00d-434e-a585-c04307d607ed"   # from: npx wrangler d1 create cloudpad
+database_id = "e7772c2f-a00d-434e-a585-c04307d607ed"
 
 [vars]
 # Zero Trust team domain, e.g. "yourteam.cloudflareaccess.com"

@@ -1,5 +1,5 @@
-import { verifyAccessJwt } from '../../lib/auth.js';
-import { json, getCookie } from '../../lib/http.js';
+import { verifyAccessJwt } from '../lib/auth.js';
+import { json, getCookie } from '../lib/http.js';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 

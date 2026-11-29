@@ -1,4 +1,4 @@
-import { json } from '../../../lib/http.js';
+import { json } from '../../lib/http.js';
 
 // GET /api/notes -> list of the signed-in user's notes (no content)
 export async function onRequestGet({ env, data }) {
