@@ -3,6 +3,11 @@ import { json, getCookie } from '../lib/http.js';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+function strictMode(env) {
+  const t = String(env.TEAM_DOMAIN || ''), a = String(env.POLICY_AUD || '');
+  return Boolean(t && a && !t.includes('REPLACE') && !a.includes('REPLACE'));
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -13,11 +18,12 @@ export async function onRequest(context) {
     if (origin && origin !== url.origin) return json({ error: 'bad_origin' }, 403);
   }
 
-  // Local development only: `wrangler pages dev` with DEV_NO_AUTH=true in .dev.vars.
+  // Local development only: `wrangler dev` with DEV_NO_AUTH=true in .dev.vars.
   // Ignored on any non-localhost hostname, so it can't open up production by accident.
   if (env.DEV_NO_AUTH === 'true' && LOCAL_HOSTS.has(url.hostname)) {
     context.data.user = 'dev@local';
-  } else {
+  } else if (strictMode(env)) {
+    // Optional extra check: verify the Access JWT signature (set TEAM_DOMAIN + POLICY_AUD).
     const token = request.headers.get('Cf-Access-Jwt-Assertion') || getCookie(request, 'CF_Authorization');
     if (!token) return json({ error: 'unauthenticated' }, 401);
     try {
@@ -26,6 +32,13 @@ export async function onRequest(context) {
     } catch (e) {
       return json({ error: 'unauthenticated', detail: e.message }, 401);
     }
+  } else {
+    // Default: Cloudflare Access (Worker Access, all traffic) has already authenticated the
+    // request at the edge and adds this header. Only safe while every hostname that routes
+    // to this Worker is behind Access.
+    const email = request.headers.get('Cf-Access-Authenticated-User-Email');
+    if (!email) return json({ error: 'unauthenticated' }, 401);
+    context.data.user = email.trim().toLowerCase();
   }
 
   try {

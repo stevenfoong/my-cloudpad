@@ -6,7 +6,7 @@ A notepad in the browser that keeps your drafts in Cloudflare. Start a script on
 - **Nothing lost**: every keystroke is also kept on the device. Closing the tab, losing Wi-Fi or an expired login doesn't lose text. Unsynced edits are pushed the next time you open the page.
 - **Safe across devices**: each save carries a version number. If another device changed the note in the meantime, you get a choice instead of a silent overwrite: load the other device's version, keep yours as a copy, or overwrite.
 - **Script-friendly**: monospace text. Tab inserts 2 spaces, 4 spaces or a tab character (you choose). Shift+Tab outdents. Enter keeps the current indent. There's a word-wrap toggle, Copy-all, a line/column readout, several notes, and it works on phones.
-- **Login** is handled by Cloudflare Access. The API also checks the Access token, so a preview `*.pages.dev` URL can't be used to get around the login.
+- **Login** is handled by Cloudflare Access (Worker Access on all traffic). There is no login code in the app. Optional strict mode also verifies the Access token in the Worker.
 
 Runs on the Cloudflare free tier: a Worker with static assets, D1 (100k writes/day) and Access (free for up to 50 users).
 
@@ -14,16 +14,11 @@ Runs on the Cloudflare free tier: a Worker with static assets, D1 (100k writes/d
 
 1. **D1**: go to Storage & Databases → D1 → Create and name it `cloudpad`. Run `schema.sql` in its Console. Put the Database ID in `wrangler.toml` → `database_id`.
 2. **Worker**: go to Workers & Pages → Create → Import a repository and pick this repo. The project name must match `name =` in `wrangler.toml` (`my-cloudpad`). Leave the build and deploy commands at their defaults (`npx wrangler deploy`).
-3. **Access**: Zero Trust → Access → Applications → Add → Self-hosted.
-   - Domain: `my-cloudpad.<your-subdomain>.workers.dev`, plus your custom domain if you use one.
-   - Policy: **Allow**, with **Emails** set to your address.
-   - Copy the application's **AUD tag**.
-   (Or, on the Worker's Settings → Domains & Routes, turn on Cloudflare Access for workers.dev, then check that the policy includes your email.)
-4. Put two values in `wrangler.toml`: `TEAM_DOMAIN` (shown under Zero Trust → Settings, e.g. `yourteam.cloudflareaccess.com`) and `POLICY_AUD`. Commit, and the Worker redeploys on its own.
+3. **Access**: on the Worker, go to Settings → Domains & Routes and turn on **Worker Access** for all traffic (production and previews). Add a policy that allows your email (email OTP or Google login both work). The Worker reads your email from the `Cf-Access-Authenticated-User-Email` header that Access adds.
 
-Until both values are set, the API returns **401**. That's expected: nothing is open to the public.
+Any custom domain you add later must also be behind Access. A hostname that reaches the Worker without going through Access would let someone fake that header.
 
-Optional: in the Worker's Settings → Domains & Routes, turn off **Preview URLs**. The API already refuses them, because they carry no Access token.
+**Optional strict mode**: fill in `TEAM_DOMAIN` and `POLICY_AUD` under `[vars]` in `wrangler.toml`. The Worker then also verifies the Access token's signature.
 
 ## Deploy from the CLI instead
 
@@ -64,7 +59,7 @@ npx wrangler dev                         # http://localhost:8787
 ```
 public/              index.html, app.js (editor + sync logic), style.css  (served as static assets)
 src/worker.js        entry point: routes /api/*, serves everything else from public/
-src/middleware.js    Access JWT check
+src/middleware.js    reads the Access email header (optional JWT verification)
 src/routes/          notes-list.js (list), note.js (get/save/delete)
 lib/                 auth.js (JWT verify), http.js
 schema.sql           D1 table

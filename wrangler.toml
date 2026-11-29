@@ -11,8 +11,8 @@ binding = "DB"
 database_name = "cloudpad"
 database_id = "e7772c2f-a00d-434e-a585-c04307d607ed"
 
-[vars]
-# Zero Trust team domain, e.g. "yourteam.cloudflareaccess.com"
-TEAM_DOMAIN = "escmy.cloudflareaccess.com"
-# Access application "Application Audience (AUD) Tag"
-POLICY_AUD = "fdc4b1d4c4ff36ad5b3ff62138a9052ec6657ca3df003842ec2092d4e7dc6187"
+# Optional strict mode: also verify the Access JWT signature in the Worker.
+# Not needed while Worker Access protects all traffic. To enable, uncomment and fill in:
+# [vars]
+# TEAM_DOMAIN = "yourteam.cloudflareaccess.com"
+# POLICY_AUD = "<Access application AUD tag>"
