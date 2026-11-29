@@ -13,6 +13,6 @@ database_id = "e7772c2f-a00d-434e-a585-c04307d607ed"
 
 [vars]
 # Zero Trust team domain, e.g. "yourteam.cloudflareaccess.com"
-TEAM_DOMAIN = "REPLACE_ME.cloudflareaccess.com"
+TEAM_DOMAIN = "escmy.cloudflareaccess.com"
 # Access application "Application Audience (AUD) Tag"
-POLICY_AUD = "2add0fb6bc024e699cb06991638b2079e1bb951d1ea4aa0ef1d4852ff1ed25ca"
+POLICY_AUD = "fdc4b1d4c4ff36ad5b3ff62138a9052ec6657ca3df003842ec2092d4e7dc6187"
